@@ -8,25 +8,20 @@ import {
   Users,
   Building2,
   Wallet,
-  FileText,
   Calendar,
   Bot,
-  CheckSquare,
   ClipboardList,
-  Settings,
 } from 'lucide-react'
 
+// /policy, /tasks and /settings were listed here with no page behind them (404).
 const navigation = [
   { name: 'Overview', href: '/dashboard', icon: LayoutDashboard },
   { name: 'Contacts', href: '/contacts', icon: Users },
   { name: 'Organisations', href: '/organizations', icon: Building2 },
   { name: 'Funding', href: '/grants', icon: Wallet },
-  { name: 'Policy', href: '/policy', icon: FileText },
   { name: 'Evidence', href: '/evidence', icon: ClipboardList },
   { name: 'Events', href: '/events', icon: Calendar },
   { name: 'AIvor', href: '/ivor', icon: Bot },
-  { name: 'Tasks', href: '/tasks', icon: CheckSquare },
-  { name: 'Settings', href: '/settings', icon: Settings },
 ]
 
 export function Sidebar() {
