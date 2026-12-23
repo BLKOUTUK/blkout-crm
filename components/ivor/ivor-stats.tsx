@@ -44,7 +44,7 @@ export function IvorStats({ className }: IvorStatsProps) {
             <BarChart3 className="h-5 w-5 text-blkout-teal" />
             AIvor Analytics
           </CardTitle>
-          <DataSourceBadge source={stats ? 'live' : 'mock'} />
+          <DataSourceBadge source={stats && !stats.isSample ? 'live' : 'mock'} />
         </div>
       </CardHeader>
       <CardContent>

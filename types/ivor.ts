@@ -94,9 +94,10 @@ export interface IvorStats {
   totalQueries: number
   activeUsers: number
   topTopics: Array<{ topic: string; count: number }>
-  averageSatisfaction: number
+  averageSatisfaction: number | null // null: no satisfaction data is collected
   queriesThisWeek: number
   queryTrend: 'up' | 'down' | 'stable'
+  isSample?: boolean // true when the figures are the zeroed fallback, not read from the CRM
 }
 
 // IVOR API configuration

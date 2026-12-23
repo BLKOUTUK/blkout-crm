@@ -176,7 +176,7 @@ export function useIvorStats() {
         totalQueries: activities?.length || 0,
         activeUsers: uniqueContacts.size,
         topTopics,
-        averageSatisfaction: 4.2, // Mock for now
+        averageSatisfaction: null, // not collected; never show an invented score
         queriesThisWeek,
         queryTrend,
       }
@@ -209,16 +209,18 @@ function extractTopicsFromQuery(query: string): string[] {
   return found
 }
 
-// Mock stats for when database is empty
+// Mock stats for when the activities route fails. Flagged isSample so it is never
+// shown as live.
 function getMockIvorStats(): IvorStats {
   return {
     totalSessions: 0,
     totalQueries: 0,
     activeUsers: 0,
     topTopics: [],
-    averageSatisfaction: 0,
+    averageSatisfaction: null,
     queriesThisWeek: 0,
     queryTrend: 'stable',
+    isSample: true,
   }
 }
 
