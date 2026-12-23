@@ -1,13 +1,21 @@
 import { NextResponse, type NextRequest } from 'next/server'
 
 // Single-user deployment: HTTP Basic auth gate via env vars.
-// Set BASIC_AUTH_USER + BASIC_AUTH_PASS in Coolify. With both unset (e.g. local dev),
-// the middleware allows everything through.
+// Set BASIC_AUTH_USER + BASIC_AUTH_PASS in Coolify. With either unset, production
+// fails closed (503): the /api/crm/* routes run on the service-role key, so an open
+// gate would hand the whole CRM to anyone. Local dev (NODE_ENV !== 'production')
+// still lets everything through.
 
 export function middleware(request: NextRequest) {
   const user = process.env.BASIC_AUTH_USER
   const pass = process.env.BASIC_AUTH_PASS
-  if (!user || !pass) return NextResponse.next()
+  if (!user || !pass) {
+    if (process.env.NODE_ENV !== 'production') return NextResponse.next()
+    return new Response('Service unavailable: auth not configured', {
+      status: 503,
+      headers: { 'X-Robots-Tag': 'noindex, nofollow, noarchive' },
+    })
+  }
 
   const expected = `Basic ${Buffer.from(`${user}:${pass}`).toString('base64')}`
   const provided = request.headers.get('authorization')
