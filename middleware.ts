@@ -25,10 +25,13 @@ export function middleware(request: NextRequest) {
 export const config = {
   matcher: [
     // Skip Next.js internals + static assets, and the public endpoints called
-    // cross-origin from the blkoutuk.com sites (join/share/data-rights, the
-    // legacy subscribe alias, and health). A browser never sends Authorization
-    // on a CORS preflight, so gating these here 401'd every public newsletter
+    // cross-origin from the blkoutuk.com sites (community/join, the legacy
+    // subscribe alias, and health). A browser never sends Authorization on a
+    // CORS preflight, so gating these here 401'd every public newsletter
     // signup from 29 Apr to 3 Sep 2026.
-    '/((?!_next/static|_next/image|favicon.ico|api/community|api/newsletter|api/health|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
+    // community/data-rights and community/share are NOT public (23 Dec 2026):
+    // they returned or deleted a member's record for any email, with no check
+    // of who was asking, and no site calls them. They now need the CRM login.
+    '/((?!_next/static|_next/image|favicon.ico|api/community/join|api/newsletter|api/health|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
   ],
 }
