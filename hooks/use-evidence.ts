@@ -1,38 +1,41 @@
 'use client'
 
 import { useQuery } from '@tanstack/react-query'
-import { createClient } from '@/lib/supabase-browser'
-
-function getSupabase() { return createClient() }
 
 // --- Types ---
 
+// A figure is a number only when its query succeeded. A failed query is
+// UNAVAILABLE and a figure this CRM doesn't hold is NOT_TRACKED, never a false 0.
+export const UNAVAILABLE = 'Unavailable'
+export const NOT_TRACKED = 'Not tracked'
+export type Metric = number | typeof UNAVAILABLE | typeof NOT_TRACKED
+
 export interface HealthMetrics {
-  totalContacts: number
-  activeContacts: number
-  dormantContacts: number
-  newContactsThisQuarter: number
-  cbsMembers: number
+  totalContacts: Metric
+  activeContacts: Metric
+  dormantContacts: Metric
+  newContactsThisQuarter: Metric
+  cbsMembers: Metric
   engagementBreakdown: { level: string; count: number }[]
 }
 
 export interface WealthMetrics {
-  totalIncome: number
-  totalExpenses: number
-  netBalance: number
-  grantIncome: number
-  membershipIncome: number
-  donationIncome: number
+  totalIncome: Metric
+  totalExpenses: Metric
+  netBalance: Metric
+  grantIncome: Metric
+  membershipIncome: Metric
+  donationIncome: Metric
   incomeByCategory: { category: string; amount: number }[]
   expenseByCategory: { category: string; amount: number }[]
 }
 
 export interface HappinessMetrics {
-  totalEvents: number
-  totalRsvps: number
-  checkedInCount: number
-  checkInRate: number
-  avgRsvpsPerEvent: number
+  totalEvents: Metric
+  totalRsvps: Metric
+  checkedInCount: Metric
+  checkInRate: Metric
+  avgRsvpsPerEvent: Metric
   topEvents: { title: string; rsvp_count: number; checked_in: number }[]
 }
 
@@ -45,13 +48,13 @@ export interface MethodMetrics {
 }
 
 export interface GovernanceMetrics {
-  boardMembers: number
-  totalOrganizations: number
-  partnerOrganizations: number
-  funderOrganizations: number
-  grantsInPipeline: number
-  grantsApproved: number
-  totalGrantValue: number
+  boardMembers: Metric
+  totalOrganizations: Metric
+  partnerOrganizations: Metric
+  funderOrganizations: Metric
+  grantsInPipeline: Metric
+  grantsApproved: Metric
+  totalGrantValue: Metric
 }
 
 export interface QuarterRange {
@@ -61,6 +64,31 @@ export interface QuarterRange {
 }
 
 // --- Helpers ---
+
+// Contacts, organizations and RSVPs come from the server route: none of them is
+// readable by the anon browser client, which counted zero rows with no error.
+interface EvidenceCounts {
+  totalContacts: number | null
+  newContactsThisQuarter: number | null
+  cbsMembers: number | null
+  engagement: Record<string, number | null>
+  totalOrganizations: number | null
+  partnerOrganizations: number | null
+  funderOrganizations: number | null
+  events: { id: string; title: string }[] | null
+  rsvps: { event_id: string; status: string; checked_in: boolean | null }[] | null
+}
+
+async function fetchEvidenceCounts(quarter?: QuarterRange): Promise<EvidenceCounts | null> {
+  const qs = quarter ? `?start=${quarter.start}&end=${quarter.end}` : ''
+  const res = await fetch(`/api/crm/evidence${qs}`)
+  if (!res.ok) return null
+  return res.json()
+}
+
+function metric(value: number | null | undefined): Metric {
+  return typeof value === 'number' ? value : UNAVAILABLE
+}
 
 function getQuarterRange(quarterOffset = 0): QuarterRange {
   const now = new Date()
@@ -91,54 +119,24 @@ export function useHealthMetrics(quarter: QuarterRange) {
   return useQuery({
     queryKey: ['evidence', 'health', quarter.label],
     queryFn: async () => {
-      const supabase = getSupabase()
+      const counts = await fetchEvidenceCounts(quarter)
+      const levels = counts?.engagement ?? {}
+      const sum = (names: string[]): Metric =>
+        names.every((n) => typeof levels[n] === 'number')
+          ? names.reduce((t, n) => t + (levels[n] as number), 0)
+          : UNAVAILABLE
 
-      // Total contacts
-      const { count: totalContacts } = await supabase
-        .from('contacts')
-        .select('*', { count: 'exact', head: true })
-
-      // New contacts this quarter
-      const { count: newContactsThisQuarter } = await supabase
-        .from('contacts')
-        .select('*', { count: 'exact', head: true })
-        .gte('created_at', quarter.start)
-        .lte('created_at', quarter.end)
-
-      // CBS members
-      const { count: cbsMembers } = await supabase
-        .from('contacts')
-        .select('*', { count: 'exact', head: true })
-        .eq('contact_type', 'cbs_member')
-
-      // Engagement breakdown
-      const { data: contacts } = await supabase
-        .from('contacts')
-        .select('engagement_level')
-
-      const engagementMap = new Map<string, number>()
-      let activeCount = 0
-      let dormantCount = 0
-
-      if (contacts) {
-        for (const c of contacts) {
-          const level = c.engagement_level || 'unknown'
-          engagementMap.set(level, (engagementMap.get(level) || 0) + 1)
-          if (level === 'high' || level === 'medium') activeCount++
-          if (level === 'dormant' || level === 'inactive') dormantCount++
-        }
-      }
-
-      const engagementBreakdown = Array.from(engagementMap.entries())
+      const engagementBreakdown = Object.entries(levels)
+        .filter((e): e is [string, number] => typeof e[1] === 'number' && e[1] > 0)
         .map(([level, count]) => ({ level, count }))
         .sort((a, b) => b.count - a.count)
 
       return {
-        totalContacts: totalContacts ?? 0,
-        activeContacts: activeCount,
-        dormantContacts: dormantCount,
-        newContactsThisQuarter: newContactsThisQuarter ?? 0,
-        cbsMembers: cbsMembers ?? 0,
+        totalContacts: metric(counts?.totalContacts),
+        activeContacts: sum(['champion', 'high', 'medium']),
+        dormantContacts: sum(['dormant']),
+        newContactsThisQuarter: metric(counts?.newContactsThisQuarter),
+        cbsMembers: metric(counts?.cbsMembers),
         engagementBreakdown,
       } as HealthMetrics
     },
@@ -149,51 +147,18 @@ export function useWealthMetrics(quarter: QuarterRange) {
   return useQuery({
     queryKey: ['evidence', 'wealth', quarter.label],
     queryFn: async () => {
-      const supabase = getSupabase()
-
-      const { data: transactions } = await supabase
-        .from('financial_transactions')
-        .select('type, category, amount_gbp')
-        .gte('transaction_date', quarter.start)
-        .lte('transaction_date', quarter.end)
-
-      let totalIncome = 0
-      let totalExpenses = 0
-      let grantIncome = 0
-      let membershipIncome = 0
-      let donationIncome = 0
-      const incomeByCat = new Map<string, number>()
-      const expenseByCat = new Map<string, number>()
-
-      if (transactions) {
-        for (const t of transactions) {
-          const amount = Number(t.amount_gbp) || 0
-          if (t.type === 'income') {
-            totalIncome += amount
-            incomeByCat.set(t.category, (incomeByCat.get(t.category) || 0) + amount)
-            if (t.category === 'grant_income') grantIncome += amount
-            if (t.category === 'membership_fees') membershipIncome += amount
-            if (t.category === 'donations') donationIncome += amount
-          } else {
-            totalExpenses += amount
-            expenseByCat.set(t.category, (expenseByCat.get(t.category) || 0) + amount)
-          }
-        }
-      }
-
+      // The CRM holds no finance figures: financial_transactions exists but has never
+      // held a row, and the society's books are published at comms /admin/finance
+      // (see next.config.js). Say so rather than report £0.
       return {
-        totalIncome,
-        totalExpenses,
-        netBalance: totalIncome - totalExpenses,
-        grantIncome,
-        membershipIncome,
-        donationIncome,
-        incomeByCategory: Array.from(incomeByCat.entries())
-          .map(([category, amount]) => ({ category, amount }))
-          .sort((a, b) => b.amount - a.amount),
-        expenseByCategory: Array.from(expenseByCat.entries())
-          .map(([category, amount]) => ({ category, amount }))
-          .sort((a, b) => b.amount - a.amount),
+        totalIncome: NOT_TRACKED,
+        totalExpenses: NOT_TRACKED,
+        netBalance: NOT_TRACKED,
+        grantIncome: NOT_TRACKED,
+        membershipIncome: NOT_TRACKED,
+        donationIncome: NOT_TRACKED,
+        incomeByCategory: [],
+        expenseByCategory: [],
       } as WealthMetrics
     },
   })
@@ -203,29 +168,39 @@ export function useHappinessMetrics(quarter: QuarterRange) {
   return useQuery({
     queryKey: ['evidence', 'happiness', quarter.label],
     queryFn: async () => {
-      const supabase = getSupabase()
+      const counts = await fetchEvidenceCounts(quarter)
+      const events = counts?.events
+      const rsvps = counts?.rsvps
 
-      // Events in quarter
-      const { data: events } = await supabase
-        .from('events')
-        .select('id, title, date')
-        .gte('date', quarter.start)
-        .lte('date', quarter.end)
+      if (!events) {
+        return {
+          totalEvents: UNAVAILABLE,
+          totalRsvps: UNAVAILABLE,
+          checkedInCount: UNAVAILABLE,
+          checkInRate: UNAVAILABLE,
+          avgRsvpsPerEvent: UNAVAILABLE,
+          topEvents: [],
+        } as HappinessMetrics
+      }
 
-      const totalEvents = events?.length ?? 0
+      const totalEvents = events.length
 
       // RSVPs for those events
       let totalRsvps = 0
       let checkedInCount = 0
       const topEvents: { title: string; rsvp_count: number; checked_in: number }[] = []
 
-      if (events && events.length > 0) {
-        const eventIds = events.map((e) => e.id)
-
-        const { data: rsvps } = await supabase
-          .from('event_rsvps')
-          .select('event_id, status, checked_in')
-          .in('event_id', eventIds)
+      if (events.length > 0) {
+        if (!rsvps) {
+          return {
+            totalEvents,
+            totalRsvps: UNAVAILABLE,
+            checkedInCount: UNAVAILABLE,
+            checkInRate: UNAVAILABLE,
+            avgRsvpsPerEvent: UNAVAILABLE,
+            topEvents: [],
+          } as HappinessMetrics
+        }
 
         if (rsvps) {
           const eventRsvpMap = new Map<string, { rsvps: number; checkins: number }>()
@@ -293,55 +268,31 @@ export function useGovernanceMetrics() {
   return useQuery({
     queryKey: ['evidence', 'governance'],
     queryFn: async () => {
-      const supabase = getSupabase()
+      const counts = await fetchEvidenceCounts()
 
-      // Organizations
-      const { data: orgs } = await supabase
-        .from('organizations')
-        .select('id, organization_type')
+      // Grants: the table is grant_pipeline (there is no grants table), read through
+      // the server route because it has no anon read policy.
+      let grantsInPipeline: Metric = UNAVAILABLE
+      let grantsApproved: Metric = UNAVAILABLE
+      let totalGrantValue: Metric = UNAVAILABLE
 
-      let totalOrganizations = 0
-      let partnerOrganizations = 0
-      let funderOrganizations = 0
-
-      if (orgs) {
-        totalOrganizations = orgs.length
-        for (const o of orgs) {
-          if (o.organization_type === 'partner' || o.organization_type === 'coalition_member') partnerOrganizations++
-          if (o.organization_type === 'funder_foundation' || o.organization_type === 'government_body') funderOrganizations++
-        }
+      const grantsRes = await fetch('/api/crm/grants?limit=1000')
+      if (grantsRes.ok) {
+        const grants: { stage: string; amount_awarded: number | null }[] = await grantsRes.json()
+        // Same stages the funder summary view counts as funding received (001).
+        const won = grants.filter((g) => ['approved', 'active', 'completed'].includes(g.stage))
+        grantsInPipeline = grants.length
+        grantsApproved = won.length
+        totalGrantValue = won.reduce((t, g) => t + (Number(g.amount_awarded) || 0), 0)
       }
-
-      // Grants
-      const { data: grants } = await supabase
-        .from('grants')
-        .select('id, status, amount_requested')
-
-      let grantsInPipeline = 0
-      let grantsApproved = 0
-      let totalGrantValue = 0
-
-      if (grants) {
-        for (const g of grants) {
-          grantsInPipeline++
-          if (g.status === 'approved' || g.status === 'awarded') {
-            grantsApproved++
-            totalGrantValue += Number(g.amount_requested) || 0
-          }
-        }
-      }
-
-      // Board members (contacts with role 'board_member')
-      const { count: boardMembers } = await supabase
-        .from('contacts')
-        .select('*', { count: 'exact', head: true })
-        .eq('contact_type', 'board_member')
 
       return {
-        boardMembers: boardMembers ?? 0,
-        totalOrganizations,
-        partnerOrganizations,
-        funderOrganizations,
+        // Nothing writes a 'board_member' contact_type (no migration or app does), so
+        // the CRM doesn't hold this; the old query always returned 0.
+        boardMembers: NOT_TRACKED,
+        totalOrganizations: metric(counts?.totalOrganizations),
+        partnerOrganizations: metric(counts?.partnerOrganizations),
+        funderOrganizations: metric(counts?.funderOrganizations),
         grantsInPipeline,
         grantsApproved,
         totalGrantValue,

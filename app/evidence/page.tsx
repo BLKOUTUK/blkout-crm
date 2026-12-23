@@ -29,9 +29,13 @@ import {
   useHappinessMetrics,
   useMethodMetrics,
   useGovernanceMetrics,
+  NOT_TRACKED,
+  type Metric,
 } from '@/hooks/use-evidence'
 
-function formatGBP(amount: number): string {
+// Unavailable / Not tracked pass through as words, never as £0.
+function formatGBP(amount: Metric): string {
+  if (typeof amount !== 'number') return amount
   return new Intl.NumberFormat('en-GB', {
     style: 'currency',
     currency: 'GBP',
@@ -224,11 +228,16 @@ export default function EvidencePage() {
             </div>
             <div className="text-center p-4 bg-blkout-gold/5 rounded-lg">
               <p className="text-sm text-muted-foreground">Net Balance</p>
-              <p className={`text-2xl font-bold ${(w?.netBalance ?? 0) >= 0 ? 'text-blkout-teal' : 'text-blkout-red'}`}>
+              <p className={`text-2xl font-bold ${typeof w?.netBalance === 'number' && w.netBalance < 0 ? 'text-blkout-red' : 'text-blkout-teal'}`}>
                 {formatGBP(w?.netBalance ?? 0)}
               </p>
             </div>
           </div>
+          {w?.totalIncome === NOT_TRACKED && (
+            <p className="mt-3 text-xs text-muted-foreground">
+              Finance is not tracked in the CRM. The society&apos;s books are at comms.blkoutuk.com/admin/finance.
+            </p>
+          )}
           {((w?.incomeByCategory?.length ?? 0) > 0 || (w?.expenseByCategory?.length ?? 0) > 0) && (
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
               {(w?.incomeByCategory?.length ?? 0) > 0 && (
@@ -270,7 +279,7 @@ export default function EvidencePage() {
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <MetricCard icon={Calendar} label="Events" value={hp?.totalEvents ?? 0} />
             <MetricCard icon={Users} label="RSVPs" value={hp?.totalRsvps ?? 0} color="text-blue-500" />
-            <MetricCard icon={TrendingUp} label="Check-in Rate" value={`${hp?.checkInRate ?? 0}%`} color="text-blkout-teal" />
+            <MetricCard icon={TrendingUp} label="Check-in Rate" value={typeof hp?.checkInRate === 'number' ? `${hp.checkInRate}%` : hp?.checkInRate ?? '—'} color="text-blkout-teal" />
             <MetricCard icon={BarChart3} label="Avg RSVPs/Event" value={hp?.avgRsvpsPerEvent ?? 0} color="text-purple-500" />
           </div>
           {hp?.topEvents && hp.topEvents.length > 0 && (
